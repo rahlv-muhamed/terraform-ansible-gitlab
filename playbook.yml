@@ -1,0 +1,11 @@
+---
+# Placeholder play. Terraform writes the VM's IP into ./hosts on apply, and this
+# runs against it to prove the Terraform -> Ansible handoff works. Replace the
+# task below with your own roles.
+- name: Configure the VM
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Confirm Ansible reached the host
+      ansible.builtin.debug:
+        msg: "Ansible connected - add your configuration roles here."

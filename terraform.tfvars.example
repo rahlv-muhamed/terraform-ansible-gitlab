@@ -1,0 +1,13 @@
+project_id = "your-gcp-project-id"
+region     = "asia-south1"
+zone       = "asia-south1-c"
+
+vpc_name    = "prod-vpc"
+subnet_name = "prod-subnet"
+subnet_cidr = "10.10.0.0/24"
+
+vm_name      = "app-vm"
+machine_type = "e2-medium"
+
+# SSH public key added to the VM as the "ubuntu" user
+public_key = "ssh-rsa AAAA... your-public-key"

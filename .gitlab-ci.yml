@@ -1,0 +1,92 @@
+default:
+  image:
+    name: hashicorp/terraform
+    entrypoint: [""]
+  timeout: 30 minutes
+  cache:
+    - key: $CI_PROJECT_ID-terraform-cache
+      paths:
+        - .terraform/
+        - .terraform.lock.hcl
+  tags:
+    - terraform-generic
+
+variables:
+  STATEFILE_NAME: "terraform.tfstate"
+  TF_ADDRESS: "https://${CI_SERVER_HOST}/api/v4/projects/${CI_PROJECT_ID}/terraform/state/${STATEFILE_NAME}"
+  TF_USERNAME: $GITLAB_USER_NAME
+  TF_PASSWORD: ${GITLAB_TOKEN}
+
+stages:
+  - format
+  - init
+  - scan
+  - validate
+  - apply
+  - configure
+  - destroy
+
+format:
+  stage: format
+  script:
+    - terraform fmt -check
+  cache: []
+
+tf-init:
+  stage: init
+  script:
+    - |
+      terraform init \
+        -backend-config="address=${TF_ADDRESS}" \
+        -backend-config="lock_address=${TF_ADDRESS}/lock" \
+        -backend-config="unlock_address=${TF_ADDRESS}/lock" \
+        -backend-config="username=${TF_USERNAME}" \
+        -backend-config="password=${TF_PASSWORD}" \
+        -backend-config="lock_method=POST" \
+        -backend-config="unlock_method=DELETE" \
+        -backend-config="retry_wait_min=5"
+
+tf-scan:
+  stage: scan
+  image:
+    name: aquasec/tfsec-ci
+    entrypoint: [""]
+  script:
+    - tfsec .
+  allow_failure: true
+
+tf-validate:
+  stage: validate
+  script:
+    - terraform validate
+
+tf-apply:
+  stage: apply
+  script:
+    - export GOOGLE_APPLICATION_CREDENTIALS=${GCP_SERVICE_ACCOUNT_KEY}
+    - terraform apply -auto-approve
+  artifacts:
+    name: "inventory-${CI_JOB_ID}"
+    paths:
+      - ./hosts
+    expire_in: 1 day
+
+ansible:
+  stage: configure
+  image:
+    name: alpinelinux/ansible
+    entrypoint: [""]
+  script:
+    - eval $(ssh-agent -s)
+    - chmod 400 "${SSH_PRIVATE_KEY}"
+    - ssh-add "${SSH_PRIVATE_KEY}"
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ansible-playbook -i hosts playbook.yml
+  cache: []
+
+tf-destroy:
+  stage: destroy
+  when: manual
+  script:
+    - export GOOGLE_APPLICATION_CREDENTIALS=${GCP_SERVICE_ACCOUNT_KEY}
+    - terraform destroy -auto-approve
